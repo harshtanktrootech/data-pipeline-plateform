@@ -112,24 +112,28 @@ def test_page_redirects_non_admin(client, operator_user):
     assert reverse("pipeline-list-page") in response.url
 
 
-def test_pages_for_admin(client, admin_user, sample_pipeline):
-    """Admins can view the audit list (with ?user=system filter) and detail page."""
-    sys_log = log_action(
+def test_audit_list_page_for_admin(client, admin_user):
+    """Admin can view /audit/ and filter system logs."""
+    log_action(user=None, action="PIPELINE_RUN", resource="Sales Pipeline")
+    client.force_login(admin_user)
+
+    response = client.get(reverse("audit-log-page"), {"user": "system"})
+
+    assert response.status_code == 200
+    assert "Sales Pipeline" in response.content.decode()
+
+
+def test_audit_detail_page_for_admin(client, admin_user):
+    """Admin can view /audit/<id>/ and see its details."""
+    log = log_action(
         user=None,
         action="PIPELINE_RUN",
-        resource=f"Pipeline '{sample_pipeline.name}' (#{sample_pipeline.id})",
-        status="FAILED",
-        records_failed=1,
-        error_details={"failed_rows": [{"row_number": 2, "data": {"col": "bad"}, "error": "Parse error"}]},
+        resource="Sales Pipeline",
+        details="Sample failure info",
     )
     client.force_login(admin_user)
 
-    # List page with system filter
-    list_resp = client.get(reverse("audit-log-page"), {"user": "system"})
-    assert list_resp.status_code == 200
-    assert sample_pipeline.name.encode() in list_resp.content
+    response = client.get(reverse("audit-log-detail-page", args=[log.pk]))
 
-    # Detail page
-    detail_resp = client.get(reverse("audit-log-detail-page", args=[sys_log.pk]))
-    assert detail_resp.status_code == 200
-    assert b"Parse error" in detail_resp.content
+    assert response.status_code == 200
+    assert "Sample failure info" in response.content.decode()

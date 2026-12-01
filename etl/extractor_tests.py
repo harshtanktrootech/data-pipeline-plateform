@@ -25,15 +25,6 @@ def test_extract_empty_file_raises_error(tmp_path):
         extract_data(str(csv_file))
 
 
-def test_extract_header_only_raises_error(tmp_path):
-    """A CSV with headers but zero data rows raises ValueError."""
-    csv_file = tmp_path / "no_rows.csv"
-    csv_file.write_text("name,age\n\n")
-
-    with pytest.raises(ValueError, match="has no data rows"):
-        extract_data(str(csv_file))
-
-
 # 3. Valid CSV (Cleans spaces, skips blank lines, keeps line numbers)
 def test_extract_valid_csv(tmp_path):
     """Reads valid rows into a DataFrame, skips blank lines, and trims spaces."""

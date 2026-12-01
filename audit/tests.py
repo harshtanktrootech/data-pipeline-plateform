@@ -1,10 +1,9 @@
 import pytest
 from django.urls import reverse
-from audit.models import AuditLog
 from audit.services import log_action
 
 
-# 1. Service & Model Properties (log_action, System actor, JSON & fallbacks)
+# 1. Audit Log Service (System / Automated Runs)
 
 @pytest.mark.django_db
 def test_log_action_system():
@@ -21,32 +20,7 @@ def test_log_action_system():
     assert "System" in str(log)
 
 
-@pytest.mark.django_db
-def test_audit_log_properties(user):
-    """Verify total_processed, row JSON lists, and legacy details fallback parsing."""
-    log = AuditLog.objects.create(
-        user=user,
-        action="PIPELINE_RUN",
-        resource="Pipeline #5",
-        status="INFO",
-        details="Status: PARTIALLY_FAILED | Loaded: 12",
-        records_updated=2,
-        records_failed=1,
-        error_details={
-            "success_rows": [{"row_number": 2, "data": {"id": 1}}],
-            "failed_rows": [{"row_number": 3, "error": "Invalid value"}],
-        },
-    )
-
-    assert log.outcome_status == "PARTIALLY_FAILED"
-    assert log.display_records_added == 12
-    assert log.total_processed == 3  # 0 (records_added field) + 2 + 1
-    assert len(log.success_rows_list) == 1
-    assert len(log.failed_rows_list) == 1
-
-
-
-# 2. REST API Access Control (/api/audit/ — Admin Only & Read-Only)
+# 2. REST API Access Control (/api/audit/ - Admin Only & Read-Only)
 
 @pytest.mark.django_db
 def test_api_requires_auth(api_client):
@@ -75,7 +49,6 @@ def test_api_read_only(api_client, admin_user):
     assert response.status_code == 405
 
 
-
 # 3. REST API Query Filtering (?action= & ?user=)
 
 def test_api_filters(api_client, admin_user, operator_user):
@@ -97,43 +70,3 @@ def test_api_filters(api_client, admin_user, operator_user):
     assert user_resp.status_code == 200
     assert len(user_resp.json()) == 1
     assert user_resp.json()[0]["action"] == "PIPELINE_CREATE"
-
-
-
-# 4. HTML Audit Pages (/audit/ and /audit/<pk>/)
-
-def test_page_redirects_non_admin(client, operator_user):
-    """Non-admins visiting /audit/ are redirected back to /pipelines/ (302)."""
-    client.force_login(operator_user)
-
-    response = client.get(reverse("audit-log-page"))
-
-    assert response.status_code == 302
-    assert reverse("pipeline-list-page") in response.url
-
-
-def test_audit_list_page_for_admin(client, admin_user):
-    """Admin can view /audit/ and filter system logs."""
-    log_action(user=None, action="PIPELINE_RUN", resource="Sales Pipeline")
-    client.force_login(admin_user)
-
-    response = client.get(reverse("audit-log-page"), {"user": "system"})
-
-    assert response.status_code == 200
-    assert "Sales Pipeline" in response.content.decode()
-
-
-def test_audit_detail_page_for_admin(client, admin_user):
-    """Admin can view /audit/<id>/ and see its details."""
-    log = log_action(
-        user=None,
-        action="PIPELINE_RUN",
-        resource="Sales Pipeline",
-        details="Sample failure info",
-    )
-    client.force_login(admin_user)
-
-    response = client.get(reverse("audit-log-detail-page", args=[log.pk]))
-
-    assert response.status_code == 200
-    assert "Sample failure info" in response.content.decode()

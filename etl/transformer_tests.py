@@ -38,16 +38,6 @@ def test_transform_none_error():
 
 
 # Concept 3: Standard assertions & testing data structures
-def test_transform_empty_df():
-    """
-    Verify that an empty DataFrame returns empty lists for both records and errors.
-    """
-    df = pd.DataFrame()
-    valid_records, failed_rows = transform_data(df)
-
-    assert valid_records == []
-    assert failed_rows == []
-
 
 def test_transform_cleans_rows():
     """

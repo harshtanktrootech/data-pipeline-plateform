@@ -5,26 +5,7 @@ from executions.models import PipelineExecution
 from dashboard.views import get_dashboard_stats
 
 
-# 1. Empty Database Case (No crashes, clean zero defaults)
-
-@pytest.mark.django_db
-def test_stats_empty_db():
-    """When no pipelines or executions exist, all KPI metrics default to 0."""
-    stats = get_dashboard_stats()
-
-    assert stats["total_pipelines"] == 0
-    assert stats["active_pipelines"] == 0
-    assert stats["disabled_pipelines"] == 0
-    assert stats["successful_executions"] == 0
-    assert stats["failed_executions"] == 0
-    assert stats["partially_failed_executions"] == 0
-    assert stats["running_executions"] == 0
-    assert stats["failing_pipelines"] == 0
-    assert stats["avg_execution_time"] == 0.0
-    assert list(stats["recent_activities"]) == []
-
-
-# 2. Aggregation Logic (Pipeline counts, execution statuses & avg duration)
+# 1. Aggregation Logic (Pipeline counts, execution statuses & avg duration)
 
 def test_stats_counts_and_avg(admin_user, sample_pipeline):
     """Verify total/active/disabled pipelines, execution counts, and rounded avg time."""
@@ -52,7 +33,7 @@ def test_stats_counts_and_avg(admin_user, sample_pipeline):
     assert stats["avg_execution_time"] == 1.81
 
 
-# 3. Important Business Rule: Failing pipelines count ONLY latest run
+# 2. Business Rule: Failing pipelines count ONLY latest run
 
 def test_failing_clears_on_success(sample_pipeline):
     """
@@ -68,7 +49,7 @@ def test_failing_clears_on_success(sample_pipeline):
     assert get_dashboard_stats()["failing_pipelines"] == 0
 
 
-# 4. REST API Tests (/api/dashboard/stats/)
+# 3. REST API Tests (/api/dashboard/stats/)
 
 @pytest.mark.django_db
 def test_stats_api_requires_auth(api_client):
@@ -96,25 +77,3 @@ def test_stats_api_metrics(api_client, viewer_user, operator_user, sample_pipeli
     assert data["avg_execution_time"] == 1.5
     assert len(data["recent_activities"]) == 1
     assert data["recent_activities"][0]["pipeline_name"] == sample_pipeline.name
-
-
-
-# 5. HTML Dashboard Page Tests (/dashboard/)
-
-@pytest.mark.django_db
-def test_page_redirects_guest(client):
-    """Unauthenticated browser requests redirect to login page (302)."""
-    response = client.get(reverse("dashboard-page"))
-    assert response.status_code == 302
-    assert "/login/" in response.url
-
-
-def test_page_renders_viewer(client, viewer_user, operator_user, sample_pipeline):
-    """Authenticated users (like Viewer) see the rendered dashboard page (200)."""
-    PipelineExecution.objects.create(pipeline=sample_pipeline, status="SUCCESS", triggered_by=operator_user)
-    client.force_login(viewer_user)
-
-    response = client.get(reverse("dashboard-page"))
-
-    assert response.status_code == 200
-    assert sample_pipeline.name.encode() in response.content

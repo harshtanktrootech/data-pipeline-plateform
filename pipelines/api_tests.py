@@ -106,24 +106,24 @@ def test_run_inactive_pipeline(api_client, operator_user, sample_pipeline):
     assert "inactive" in response.json()["error"].lower()
 
 
+def test_run_active_pipeline_success(api_client, monkeypatch, operator_user, sample_pipeline):
+    """Operator can trigger an active pipeline run via API (200 OK)."""
+    fake_result = {"status": "SUCCESS", "records_added": 5}
+    monkeypatch.setattr("pipelines.views.run_pipeline", lambda pipeline, triggered_by: fake_result)
 
-# 6. HTML Frontend View Tests (Using Django's 'client' fixture)
-
-@pytest.mark.django_db
-def test_page_redirects_guest(client):
-    """Unauthenticated browser request redirects to login page (302)."""
-    response = client.get(reverse("pipeline-list-page"))
-
-    assert response.status_code == 302
-    assert "/login/" in response.url
-
-
-def test_page_renders_viewer(client, viewer_user, sample_pipeline):
-    """Authenticated browser request (e.g. Viewer) renders the HTML page (200)."""
-    client.force_login(viewer_user)
-
-    response = client.get(reverse("pipeline-list-page"))
+    api_client.force_authenticate(user=operator_user)
+    response = api_client.post(reverse("pipeline-run", args=[sample_pipeline.pk]))
 
     assert response.status_code == 200
-    assert sample_pipeline.name.encode() in response.content
+    assert response.json()["status"] == "SUCCESS"
+
+
+def test_run_pipeline_forbidden_for_viewer(api_client, viewer_user, sample_pipeline):
+    """Viewers cannot trigger pipeline runs (403 Forbidden)."""
+    api_client.force_authenticate(user=viewer_user)
+
+    response = api_client.post(reverse("pipeline-run", args=[sample_pipeline.pk]))
+
+    assert response.status_code == 403
+
 

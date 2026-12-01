@@ -1,4 +1,6 @@
 from unittest.mock import patch
+import pytest
+from django.urls import reverse
 from executions.models import PipelineExecution
 from executions.tasks import execute_pipeline_task
 from etl.runner import run_pipeline
@@ -18,7 +20,6 @@ def test_task_skips_inactive(sample_pipeline):
     assert "inactive" in result["reason"].lower()
 
 
-
 # 2. Celery Task: Mocking with unittest.mock.patch
 
 def test_task_runs_pipeline(sample_pipeline, operator_user):
@@ -34,7 +35,6 @@ def test_task_runs_pipeline(sample_pipeline, operator_user):
 
     assert result == fake_result
     mock_run.assert_called_once_with(pipeline=sample_pipeline, triggered_by=operator_user)
-
 
 
 # 3. ETL Runner: Mocking with Pytest's built-in 'monkeypatch' fixture
@@ -65,7 +65,6 @@ def test_run_pipeline_success(monkeypatch, sample_pipeline, operator_user):
     assert AuditLog.objects.filter(action="PIPELINE_RUN", status="SUCCESS").exists()
 
 
-
 # 4. ETL Runner: PARTIALLY_FAILED outcome
 
 def test_run_pipeline_partial_fail(monkeypatch, sample_pipeline, operator_user):
@@ -91,7 +90,6 @@ def test_run_pipeline_partial_fail(monkeypatch, sample_pipeline, operator_user):
     assert "Row 3: Wrong column count" in result["error"]
 
 
-
 # 5. ETL Runner: FileNotFoundError stops immediately (no retry waste)
 
 def test_run_pipeline_missing_file(monkeypatch, sample_pipeline):
@@ -107,3 +105,32 @@ def test_run_pipeline_missing_file(monkeypatch, sample_pipeline):
     assert result["attempts"] == 1
     assert "Missing CSV" in result["error"]
     assert PipelineExecution.objects.filter(pipeline=sample_pipeline, status="FAILED").exists()
+
+
+# 6. Execution REST API (/api/executions/)
+
+@pytest.mark.django_db
+def test_execution_api_requires_auth(api_client):
+    """Anonymous users get 401 Unauthorized."""
+    response = api_client.get(reverse("execution-list"))
+    assert response.status_code == 401
+
+
+def test_execution_api_list_and_filter(api_client, viewer_user, sample_pipeline):
+    """Logged-in user can list executions and filter by ?status=."""
+    PipelineExecution.objects.create(pipeline=sample_pipeline, status="SUCCESS")
+    PipelineExecution.objects.create(pipeline=sample_pipeline, status="FAILED")
+
+    api_client.force_authenticate(user=viewer_user)
+    url = reverse("execution-list")
+
+    # All executions
+    all_resp = api_client.get(url)
+    assert all_resp.status_code == 200
+    assert len(all_resp.json()) == 2
+
+    # Filter by status
+    success_resp = api_client.get(url, {"status": "success"})
+    assert success_resp.status_code == 200
+    assert len(success_resp.json()) == 1
+    assert success_resp.json()[0]["status"] == "SUCCESS"

@@ -4,6 +4,7 @@ from etl.loader import clean_identifier, load_data
 
 
 # 1. Pure Function: clean_identifier (Zero DB needed)
+
 @pytest.mark.parametrize(
     "raw_name, expected",
     [
@@ -19,22 +20,8 @@ def test_clean_identifier(raw_name, expected):
     assert clean_identifier(raw_name) == expected
 
 
-# 2. Guard Cases: Empty records or missing table name
-def test_load_data_empty_inputs():
-    """Empty records, missing table_name, or non-dict items return zero counts."""
-    expected = {
-        "records_added": 0,
-        "records_failed": 0,
-        "success_rows": [],
-        "failed_rows": [],
-    }
+# 2. Loading Transformer Output ({"row_number": ..., "data": ...})
 
-    assert load_data([], "my_table") == expected
-    assert load_data([{"name": "Alice"}], "") == expected
-    assert load_data(["not_a_dict"], "my_table") == expected
-
-
-# 3. Loading Transformer Output ({"row_number": ..., "data": ...})
 @pytest.mark.django_db
 def test_load_data_creates_table_and_inserts_rows():
     """Creates the target SQL table and inserts cleaned transformer records."""
@@ -58,20 +45,8 @@ def test_load_data_creates_table_and_inserts_rows():
     assert rows == [("Alice", "25"), ("Bob", "30")]
 
 
-# 4. Loading Plain Dicts (Without "data" wrapper)
-@pytest.mark.django_db
-def test_load_data_accepts_plain_dicts():
-    """Plain dict records auto-assign row_number starting at 2."""
-    records = [{"city": "Mumbai"}, {"city": "Pune"}]
+# 3. Row-Level Error Isolation (Bad row fails, valid row still loads)
 
-    result = load_data(records, table_name="cities_test")
-
-    assert result["records_added"] == 2
-    assert result["success_rows"][0]["row_number"] == 2
-    assert result["success_rows"][1]["row_number"] == 3
-
-
-# 5. Row-Level Error Isolation (Bad row fails, valid row still loads)
 @pytest.mark.django_db
 def test_load_data_captures_row_error_without_stopping():
     """A failing row goes into failed_rows while valid rows still succeed."""

@@ -1,20 +1,32 @@
 import os
-import re
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.conf import settings
 from django.contrib.auth.models import User
 
 
+SOURCE_TABLE_MAP = {
+    "data/employees_sample.csv": "employees",
+    "data/products_sample.csv": "products",
+}
+
+TARGET_TABLE_CHOICES = [
+    ("employees", "employees"),
+    ("products", "products"),
+]
+
+
 def get_available_data_files():
-    """Dynamically scan data/ folder and list all CSV files as dropdown choices."""
+    """List supported CSV datasets in data/ that map to a pre-defined table."""
     data_dir = os.path.join(settings.BASE_DIR, "data")
     choices = [("", "-- Select Dataset --")]
 
     if os.path.exists(data_dir):
         for file in sorted(os.listdir(data_dir)):
-            if file.endswith(".csv"):
-                display_name = file.replace(".csv", "").replace("_", " ").title() + f" ({file})"
-                file_path = f"data/{file}"
+            file_path = f"data/{file}"
+            if file.endswith(".csv") and file_path in SOURCE_TABLE_MAP:
+                table = SOURCE_TABLE_MAP[file_path]
+                display_name = file.replace(".csv", "").replace("_", " ").title() + f" ({file}) → {table}"
                 choices.append((file_path, display_name))
     return choices
 
@@ -54,9 +66,9 @@ class Pipeline(models.Model):
 
     table_name = models.CharField(
         max_length=100,
-        blank=True,
-        default="",
-        help_text="Target database table name (auto-generates as <name>_data if left blank)",
+        choices=TARGET_TABLE_CHOICES,
+        default="employees",
+        help_text="Pre-defined target database table for this pipeline",
     )
 
     created_by = models.ForeignKey(
@@ -69,14 +81,64 @@ class Pipeline(models.Model):
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
-
     updated_at = models.DateTimeField(auto_now=True)
 
     def save(self, *args, **kwargs):
-        if not self.table_name and self.name:
-            base_name = re.sub(r"[^a-zA-Z0-9_]+", "_", self.name.lower().strip()).strip("_")
-            self.table_name = f"{base_name}_data"
+        if self.source in SOURCE_TABLE_MAP:
+            self.table_name = SOURCE_TABLE_MAP[self.source]
+        elif not self.table_name:
+            self.table_name = "employees"
         super().save(*args, **kwargs)
 
     def __str__(self):
         return self.name
+
+
+class Employee(models.Model):
+    """Pre-defined table for the employee sample CSV pipeline."""
+
+    emp_id = models.CharField(max_length=20, unique=True)
+    name = models.CharField(max_length=100)
+    age = models.PositiveIntegerField()
+    department = models.CharField(max_length=50)
+    salary = models.DecimalField(max_digits=12, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "employees"
+        ordering = ["emp_id"]
+        unique_together = ("name", "age", "department", "salary")
+
+    def clean(self):
+        if self.age is not None and (self.age < 1 or self.age > 100):
+            raise ValidationError({"age": "Age must be between 1 and 100."})
+        if self.salary is not None and self.salary < 0:
+            raise ValidationError({"salary": "Salary cannot be negative."})
+
+    def __str__(self):
+        return f"{self.emp_id} - {self.name}"
+
+
+class Product(models.Model):
+    """Pre-defined table for the product sample CSV pipeline."""
+
+    product_id = models.CharField(max_length=20, unique=True)
+    product_name = models.CharField(max_length=100)
+    category = models.CharField(max_length=50)
+    price = models.DecimalField(max_digits=10, decimal_places=2)
+    stock = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "products"
+        ordering = ["product_id"]
+        unique_together = ("product_name", "category", "price", "stock")
+
+    def clean(self):
+        if self.price is not None and self.price <= 0:
+            raise ValidationError({"price": "Price must be greater than 0."})
+
+    def __str__(self):
+        return f"{self.product_id} - {self.product_name}"

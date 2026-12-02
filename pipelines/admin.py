@@ -1,6 +1,6 @@
 from django import forms
 from django.contrib import admin
-from pipelines.models import Pipeline, get_available_data_files
+from pipelines.models import Employee, Pipeline, Product, get_available_data_files
 
 
 class PipelineAdminForm(forms.ModelForm):
@@ -44,6 +44,7 @@ class PipelineAdmin(admin.ModelAdmin):
         "table_name",
         "description",
     )
+    readonly_fields = ("table_name",)
     fields = (
         "name",
         "source",
@@ -58,6 +59,20 @@ class PipelineAdmin(admin.ModelAdmin):
         if "created_by" not in initial:
             initial["created_by"] = request.user
         return initial
+
+
+@admin.register(Employee)
+class EmployeeAdmin(admin.ModelAdmin):
+    list_display = ("emp_id", "name", "age", "department", "salary", "updated_at")
+    search_fields = ("emp_id", "name", "department")
+    list_filter = ("department",)
+
+
+@admin.register(Product)
+class ProductAdmin(admin.ModelAdmin):
+    list_display = ("product_id", "product_name", "category", "price", "stock", "updated_at")
+    search_fields = ("product_id", "product_name", "category")
+    list_filter = ("category",)
 
     def save_model(self, request, obj, form, change):
         if not obj.created_by_id:

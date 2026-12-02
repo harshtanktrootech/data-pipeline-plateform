@@ -1,11 +1,12 @@
 import pandas as pd
 
 
+NULL_MARKERS = {"", "nan", "none", "null", "n/a"}
+
+
 def clean_column_name(col_name: str) -> str:
     """
-    Cleans a column name:
-    Converts to lowercase, replaces spaces and dashes with underscores,
-    and removes special characters.
+    Standardize a CSV header into lowercase snake_case.
     Example: ' Customer Name # ' -> 'customer_name'
     """
     clean = str(col_name).strip().lower()
@@ -14,14 +15,21 @@ def clean_column_name(col_name: str) -> str:
     return clean or "column"
 
 
+def _normalize_cell(val):
+    """Strip whitespace and convert empty/null-like strings to None."""
+    if pd.isna(val) or val is None:
+        return None
+    str_val = str(val).strip()
+    return None if str_val.lower() in NULL_MARKERS else str_val
+
+
 def transform_data(df: pd.DataFrame):
     """
-    Step 2: TRANSFORM
-    Cleans the raw DataFrame:
+    Step 2: TRANSFORM (Model-Independent)
     1. Standardizes column names to lowercase snake_case.
     2. Drops completely empty rows.
-    3. Strips whitespace from text values and converts null markers to None.
-    4. Separates valid records and failed rows.
+    3. Strips whitespace and normalizes null markers to None.
+    Schema and field validation is handled by the target Django model on Load.
     """
     if df is None:
         raise ValueError("Data Validation Error: Input dataset is None.")
@@ -30,37 +38,15 @@ def transform_data(df: pd.DataFrame):
         return [], []
 
     df = df.copy()
-
-    # 1. Clean column headers
     df.columns = [clean_column_name(col) for col in df.columns]
-
-    # 2. Drop completely empty rows
     df = df.dropna(how="all")
 
     valid_records = []
-    failed_rows = []
-
-    # 3. Process each row
     for idx, row in df.iterrows():
-        # Preserve original CSV line number if indexed by extractor, otherwise fallback
         line_num = idx if (isinstance(idx, int) and idx > 0) else (idx + 2 if isinstance(idx, int) else 0)
+        cleaned_row = {col: _normalize_cell(val) for col, val in row.items()}
 
-        cleaned_row = {}
-        is_row_empty = True
-
-        for col, val in row.items():
-            if pd.isna(val) or val is None:
-                cleaned_row[col] = None
-            else:
-                str_val = str(val).strip()
-                if str_val.lower() in ["", "nan", "none", "null", "n/a"]:
-                    cleaned_row[col] = None
-                else:
-                    cleaned_row[col] = str_val
-                    is_row_empty = False
-
-        # Skip rows that are completely blank
-        if is_row_empty:
+        if all(val is None for val in cleaned_row.values()):
             continue
 
         valid_records.append({
@@ -68,5 +54,4 @@ def transform_data(df: pd.DataFrame):
             "data": cleaned_row,
         })
 
-    return valid_records, failed_rows
-
+    return valid_records, []

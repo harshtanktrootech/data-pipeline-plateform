@@ -81,19 +81,17 @@
                 </div>
             </div>
 
-            {% if log.is_pipeline_run or records_added or records_failed %}
+            {% if log.is_pipeline_run or records_added or records_updated or records_failed %}
             <div class="col-12 pt-2 border-top">
                 <div class="d-flex flex-wrap gap-4 align-items-center">
                     <div>
                         <small class="text-muted d-block">Records Added</small>
                         <span class="fw-bold text-success fs-5">+{{ records_added }}</span>
                     </div>
-                    {% if records_updated %}
                     <div class="border-start ps-4">
                         <small class="text-muted d-block">Records Updated</small>
                         <span class="fw-bold text-primary fs-5">{{ records_updated }}</span>
                     </div>
-                    {% endif %}
                     <div class="border-start ps-4">
                         <small class="text-muted d-block">Records Failed</small>
                         <span class="fw-bold text-danger fs-5">{{ records_failed }}</span>

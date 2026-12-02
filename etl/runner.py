@@ -26,6 +26,7 @@ def run_pipeline(pipeline: Pipeline, triggered_by=None, max_retries=3):
     error_summary = None
     total_extracted = 0
     records_added = 0
+    records_updated = 0
     records_failed = 0
     all_failed_rows = []
     success_rows = []
@@ -51,14 +52,17 @@ def run_pipeline(pipeline: Pipeline, triggered_by=None, max_retries=3):
             load_result = load_data(valid_records, table_name=pipeline.table_name)
 
             records_added = load_result["records_added"]
+            records_updated = load_result.get("records_updated", 0)
+            records_unchanged = load_result.get("records_unchanged", 0)
             success_rows = load_result["success_rows"]
             all_failed_rows = extract_failed + transform_failed + load_result["failed_rows"]
             records_failed = len(all_failed_rows)
 
             # Determine execution outcome status
-            if records_failed == 0 and records_added > 0:
+            total_valid = records_added + records_updated + records_unchanged
+            if records_failed == 0 and total_valid > 0:
                 status = "SUCCESS"
-            elif records_failed > 0 and records_added > 0:
+            elif records_failed > 0 and total_valid > 0:
                 status = "PARTIALLY_FAILED"
             else:
                 status = "FAILED"
@@ -89,7 +93,7 @@ def run_pipeline(pipeline: Pipeline, triggered_by=None, max_retries=3):
         "status": status,
         "total_extracted": total_extracted,
         "records_added": records_added,
-        "records_updated": 0,
+        "records_updated": records_updated,
         "records_failed": records_failed,
         "failed_rows": all_failed_rows,
         "success_rows": success_rows,
@@ -99,15 +103,16 @@ def run_pipeline(pipeline: Pipeline, triggered_by=None, max_retries=3):
     # --------------------------------------------------
     # Step 4: Record Execution History in Database
     # --------------------------------------------------
+    total_loaded = records_added + records_updated
     execution = PipelineExecution.objects.create(
         pipeline=pipeline,
         status=status,
         triggered_by=triggered_by,
         records_extracted=total_extracted,
-        records_processed=records_added,
-        records_loaded=records_added,
+        records_processed=total_loaded,
+        records_loaded=total_loaded,
         records_added=records_added,
-        records_updated=0,
+        records_updated=records_updated,
         records_failed=records_failed,
         duration_seconds=duration,
         attempts=attempt,
@@ -122,7 +127,8 @@ def run_pipeline(pipeline: Pipeline, triggered_by=None, max_retries=3):
     # --------------------------------------------------
     details_str = (
         f"Status: {status}, Extracted: {total_extracted}, "
-        f"Added: {records_added}, Failed: {records_failed} rows in {duration}s via {trigger_type}"
+        f"Added: {records_added}, Updated: {records_updated}, "
+        f"Failed: {records_failed} rows in {duration}s via {trigger_type}"
     )
 
     log_action(
@@ -132,7 +138,7 @@ def run_pipeline(pipeline: Pipeline, triggered_by=None, max_retries=3):
         details=details_str,
         status=status,
         records_added=records_added,
-        records_updated=0,
+        records_updated=records_updated,
         records_failed=records_failed,
         error_details=error_details,
         execution=execution,
@@ -141,10 +147,10 @@ def run_pipeline(pipeline: Pipeline, triggered_by=None, max_retries=3):
     return {
         "status": status,
         "records_extracted": total_extracted,
-        "records_processed": records_added,
-        "records_loaded": records_added,
+        "records_processed": total_loaded,
+        "records_loaded": total_loaded,
         "records_added": records_added,
-        "records_updated": 0,
+        "records_updated": records_updated,
         "records_failed": records_failed,
         "failed_rows": all_failed_rows,
         "duration_seconds": duration,

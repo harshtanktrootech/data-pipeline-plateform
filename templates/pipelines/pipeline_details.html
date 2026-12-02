@@ -110,11 +110,11 @@
             <td class="ps-4">
               {% if table_exists %}
               <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1 rounded-pill fw-semibold">
-                <i class="bi bi-database-check me-1"></i> Created ({{ total_db_rows }} records in DB)
+                <i class="bi bi-database-check me-1"></i> Ready ({{ total_db_rows }} records in DB)
               </span>
               {% elif pipeline.table_name %}
-              <span class="badge bg-secondary-subtle text-secondary border px-3 py-1 rounded-pill">
-                <i class="bi bi-clock me-1"></i> Not Created Yet (Creates on 1st run)
+              <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-1 rounded-pill">
+                <i class="bi bi-exclamation-triangle me-1"></i> Table Missing (Run migrations)
               </span>
               {% else %}
               <span class="text-muted">—</span>

@@ -1,7 +1,5 @@
-import os
 from django import forms
-from django.conf import settings
-from pipelines.models import Pipeline, get_available_data_files
+from pipelines.models import Pipeline, SOURCE_TABLE_MAP, get_available_data_files
 
 
 class PipelineCreateForm(forms.ModelForm):
@@ -10,15 +8,6 @@ class PipelineCreateForm(forms.ModelForm):
         widget=forms.Select(attrs={
             "class": "form-select",
             "id": "id_source",
-        }),
-    )
-
-    table_name = forms.CharField(
-        required=False,
-        widget=forms.TextInput(attrs={
-            "class": "form-control font-monospace",
-            "placeholder": "e.g. students_data",
-            "id": "id_table_name",
         }),
     )
 
@@ -33,11 +22,11 @@ class PipelineCreateForm(forms.ModelForm):
 
     class Meta:
         model = Pipeline
-        fields = ["name", "source", "status", "description", "table_name"]
+        fields = ["name", "source", "status", "description"]
         widgets = {
             "name": forms.TextInput(attrs={
                 "class": "form-control",
-                "placeholder": "e.g. Student Pipeline",
+                "placeholder": "e.g. Employee Pipeline",
                 "id": "id_name",
             }),
             "description": forms.Textarea(attrs={
@@ -50,6 +39,6 @@ class PipelineCreateForm(forms.ModelForm):
 
     def clean_source(self):
         source = self.cleaned_data.get("source")
-        if not source:
+        if not source or source not in SOURCE_TABLE_MAP:
             raise forms.ValidationError("Please select a valid dataset file from the dropdown.")
         return source

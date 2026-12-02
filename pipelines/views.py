@@ -12,6 +12,7 @@ from django_celery_beat.models import PeriodicTask
 from accounts.permissions import CanManagePipeline, CanExecutePipeline
 from pipelines.models import Pipeline
 from pipelines.serializers import PipelineSerializer
+from etl.loader import TARGET_MODELS
 from etl.runner import run_pipeline
 from executions.models import PipelineExecution
 from pipelines.forms import PipelineCreateForm
@@ -178,18 +179,13 @@ def pipeline_detail_page(request, pk):
     """Displays pipeline details, dynamic DB table preview, execution history, and cron schedule."""
     pipeline = get_object_or_404(Pipeline.objects.select_related("created_by"), pk=pk)
     
-    # 1. Check if destination table exists and count total rows loaded
+    # 1. Check if pre-defined destination table exists and count total rows loaded
     table_exists = False
     total_db_rows = 0
-    if pipeline.table_name:
-        try:
-            with connection.cursor() as cursor:
-                cursor.execute(f'SELECT count(*) FROM "{pipeline.table_name}";')
-                total_db_rows = cursor.fetchone()[0]
-                table_exists = True
-        except Exception:
-            table_exists = False
-            total_db_rows = 0
+    target_model = TARGET_MODELS.get(pipeline.table_name)
+    if target_model and target_model._meta.db_table in connection.introspection.table_names():
+        table_exists = True
+        total_db_rows = target_model.objects.count()
 
     # 2. Fetch the 10 most recent execution runs for this pipeline
     executions = list(pipeline.executions.select_related("triggered_by").all()[:10])
@@ -340,10 +336,6 @@ def pipeline_create_page(request):
         if form.is_valid():
             pipeline = form.save(commit=False)
             pipeline.created_by = request.user
-
-            if not pipeline.table_name:
-                base_name = pipeline.name.lower().strip().replace(" ", "_").replace("-", "_")
-                pipeline.table_name = f"{base_name}_data"
             pipeline.save()
 
             log_action(

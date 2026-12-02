@@ -124,33 +124,6 @@
                         {% endif %}
                     </div>
 
-                    <!-- 4. Pipeline Configuration -->
-                    <div class="card bg-light-subtle border border-light-subtle rounded-3 p-3 mb-4">
-                        <div class="d-flex align-items-center gap-2 mb-2">
-                            <i class="bi bi-sliders text-primary"></i>
-                            <span class="fw-bold small text-dark">Pipeline Configuration</span>
-                        </div>
-
-                        <div>
-                            <label for="id_table_name" class="form-label small text-muted mb-1">
-                                Target DB Table <span class="text-muted">(Optional)</span>
-                            </label>
-                            <div class="input-group input-group-sm">
-                                <span class="input-group-text bg-white text-muted">
-                                    <i class="bi bi-database"></i>
-                                </span>
-                                {{ form.table_name }}
-                            </div>
-                            {% if form.table_name.errors %}
-                            <div class="text-danger small mt-1">{{ form.table_name.errors.0 }}</div>
-                            {% else %}
-                            <div class="form-text small text-muted mt-1" id="table_preview_hint">
-                                Target database table where records are loaded.
-                            </div>
-                            {% endif %}
-                        </div>
-                    </div>
-
                     <!-- Action Buttons -->
                     <div class="d-flex align-items-center justify-content-end gap-2 pt-2 border-top">
                         <a href="{% if is_edit %}{% url 'pipeline-detail-page' pipeline.id %}{% else %}{% url 'pipeline-list-page' %}{% endif %}"
@@ -176,20 +149,4 @@
     </div>
 </div>
 
-<script>
-    const nameInput = document.getElementById('id_name');
-    const tableInput = document.getElementById('id_table_name');
-    const hintEl = document.getElementById('table_preview_hint');
-
-    if (nameInput && tableInput && hintEl) {
-        nameInput.addEventListener('input', function () {
-            if (!tableInput.value) {
-                const clean = nameInput.value.toLowerCase().trim().replace(/[^a-z0-9]/g, '_').replace(/_+/g, '_');
-                if (clean) {
-                    hintEl.innerHTML = `Auto-generates as: <code>${clean}_data</code>`;
-                }
-            }
-        });
-    }
-</script>
 {% endblock %}

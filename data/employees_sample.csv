@@ -1,0 +1,9 @@
+emp_id,name,age,department,salary
+EMP001,Rahul Sharma,283,IT,55000.00
+EMP002,Priya Patel,32,HR,60000.00
+EMP003,name,27,IT,48000.00
+EMP004,Rohan Desai,abc,HR,50000.00
+EMP005,Vikas Kumar,-5,Sales,45000.00
+EMP006,Neha Gupta,29,Finance,not_a_number
+EMP007,Ananya Iyer,26,Engineering,72000.00
+EMP008,Priya Patel,32,HR,60000.00

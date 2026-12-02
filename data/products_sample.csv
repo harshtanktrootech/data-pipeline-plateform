@@ -1,0 +1,9 @@
+product_id,product_name,category,price,stock
+PRD001,Wireless Mouse,Electronics,799.00,25
+PRD002,Mechanical Keyboard,Electronics,2499.50,15
+PRD003,,Furniture,4500.00,5
+PRD004,USB-C Hub,Electronics,not_a_price,10
+PRD005,Office Chair,Furniture,6500.00,-3
+PRD002,Duplicate ID Keyboard,Electronics,1999.00,8
+PRD006,Laptop Stand,Accessories,1200.00,40
+

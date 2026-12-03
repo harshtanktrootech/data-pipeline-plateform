@@ -25,8 +25,7 @@ def get_available_data_files():
         for file in sorted(os.listdir(data_dir)):
             file_path = f"data/{file}"
             if file.endswith(".csv") and file_path in SOURCE_TABLE_MAP:
-                table = SOURCE_TABLE_MAP[file_path]
-                display_name = file.replace(".csv", "").replace("_", " ").title() + f" ({file}) → {table}"
+                display_name = file.replace(".csv", "").replace("_", " ").title()
                 choices.append((file_path, display_name))
     return choices
 

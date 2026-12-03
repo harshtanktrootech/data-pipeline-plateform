@@ -35,6 +35,9 @@ class UserSerializer(serializers.ModelSerializer):
         password = validated_data.pop("password", None)
         role = self.initial_data.get("role", "Viewer")
 
+        if role not in ["Admin", "Operator", "Viewer"]:
+            raise serializers.ValidationError({"role": "Invalid role. Choose Admin, Operator, or Viewer."})
+
         if not password:
             raise serializers.ValidationError({"password": "Password is required when creating a user."})
 
@@ -56,10 +59,14 @@ class UserSerializer(serializers.ModelSerializer):
             instance.set_password(password)
 
         role = self.initial_data.get("role")
-        if role and role in ["Admin", "Operator", "Viewer"]:
+        if role is not None:
+            if role not in ["Admin", "Operator", "Viewer"]:
+                raise serializers.ValidationError({"role": "Invalid role. Choose Admin, Operator, or Viewer."})
             instance.groups.clear()
             group, _ = Group.objects.get_or_create(name=role)
             instance.groups.add(group)
             instance.is_staff = (role == "Admin")
+            if role != "Admin":
+                instance.is_superuser = False
 
         return super().update(instance, validated_data)

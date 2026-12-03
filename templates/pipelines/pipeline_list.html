@@ -41,7 +41,7 @@
       <form method="GET" action="{% url 'pipeline-list-page' %}" class="row g-3 align-items-end">
         
         <!-- 1. Status -->
-        <div class="col-12 col-md-4">
+        <div class="col-12 {% if is_admin %}col-md-4{% endif %}">
           <label class="form-label small fw-bold text-secondary mb-1">
             <i class="bi bi-activity me-1"></i> Status
           </label>
@@ -52,7 +52,8 @@
           </select>
         </div>
 
-        <!-- 2. Created By -->
+        {% if is_admin %}
+        <!-- 2. Created By (Admin Only) -->
         <div class="col-12 col-md-4">
           <label class="form-label small fw-bold text-secondary mb-1">
             <i class="bi bi-person me-1"></i> Created By
@@ -67,13 +68,14 @@
           </select>
         </div>
 
-        <!-- 3. Specific Date -->
+        <!-- 3. Specific Date (Admin Only) -->
         <div class="col-12 col-md-4">
           <label class="form-label small fw-bold text-secondary mb-1">
             <i class="bi bi-calendar3 me-1"></i> Created Date
           </label>
           <input type="date" name="date" value="{{ filters.date }}" class="form-control form-control-sm rounded-3">
         </div>
+        {% endif %}
 
         <!-- Actions Row: Total count, Reset, Apply -->
         <div class="col-12 d-flex justify-content-between align-items-center pt-2 mt-2 border-top">
@@ -120,9 +122,11 @@
               <a href="{% url 'pipeline-detail-page' pipeline.id %}" class="text-decoration-none fw-bold text-dark fs-6 d-block">
                 {{ pipeline.name }}
               </a>
+              {% if is_admin %}
               <small class="text-muted" style="font-size: 0.75rem;">
                 by <span class="text-secondary fw-semibold">{% if pipeline.created_by %}{{ pipeline.created_by.username }}{% else %}System{% endif %}</span> &bull; {{ pipeline.created_at|date:"M d, Y" }}
               </small>
+              {% endif %}
             </td>
 
             <!-- 2. Status -->
@@ -213,7 +217,7 @@
           <tr>
             <td colspan="6" class="text-center text-muted py-5">
               <i class="bi bi-inbox fs-1 d-block mb-2 text-secondary"></i>
-              No pipelines configured yet. Click <strong>Create</strong> to add one.
+              No pipelines configured yet.{% if is_admin %} Click <strong>Create</strong> to add one.{% endif %}
             </td>
           </tr>
           {% endfor %}

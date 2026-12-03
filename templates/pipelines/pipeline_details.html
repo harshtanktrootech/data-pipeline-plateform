@@ -77,6 +77,7 @@
     <div class="table-responsive">
       <table class="table table-bordered mb-0 align-middle">
         <tbody>
+          {% if is_admin or request.user.is_superuser %}
           <tr>
             <th class="bg-light ps-4 text-muted text-uppercase small" style="width: 18%;">Status</th>
             <td class="ps-4 fw-bold {% if pipeline.status == 'active' %}text-success{% else %}text-secondary{% endif %}" style="width: 32%;">
@@ -180,6 +181,80 @@
               {% endif %}
             </td>
           </tr>
+          {% else %}
+          <!-- Operator & Viewer View: Operational & Schedule Status Only -->
+          <tr>
+            <th class="bg-light ps-4 text-muted text-uppercase small" style="width: 18%;">Status</th>
+            <td class="ps-4 fw-bold {% if pipeline.status == 'active' %}text-success{% else %}text-secondary{% endif %}" style="width: 32%;">
+              {{ pipeline.status|upper }}
+            </td>
+            <th class="bg-light ps-4 text-muted text-uppercase small" style="width: 18%;">Schedule Status</th>
+            <td class="ps-4" style="width: 32%;">
+              <div class="d-flex align-items-center justify-content-between gap-2">
+                <div>
+                  {% if schedule_task and schedule_task.enabled %}
+                  <span class="badge bg-success px-3 py-1">ENABLED</span>
+                  {% else %}
+                  <span class="badge bg-secondary px-3 py-1">DISABLED</span>
+                  {% endif %}
+                </div>
+                {% if is_operator %}
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 shadow-sm" data-bs-toggle="modal" data-bs-target="#scheduleModal">
+                  <i class="bi bi-gear-fill me-1"></i> Configure
+                </button>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <th class="bg-light ps-4 text-muted text-uppercase small">Schedule</th>
+            <td class="ps-4">
+              {% if schedule_task and schedule_display != "--" %}
+              <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 rounded-pill fw-semibold fs-6">
+                <i class="bi bi-clock me-1"></i>{{ schedule_display }}
+              </span>
+              {% else %}
+              <span class="text-muted">-- (Manual Only)</span>
+              {% endif %}
+            </td>
+            <th class="bg-light ps-4 text-muted text-uppercase small">Next Run</th>
+            <td class="ps-4">
+              {% if schedule_task and schedule_task.enabled and pipeline.status == "active" and next_run_display != "--" %}
+              <span class="fw-bold text-dark">{{ next_run_display }}</span>
+              {% else %}
+              <span class="text-muted">--</span>
+              {% endif %}
+            </td>
+          </tr>
+          <tr>
+            <th class="bg-light ps-4 text-muted text-uppercase small">Last Run</th>
+            <td class="ps-4" colspan="3">
+              {% if last_execution and last_run_display != "--" %}
+              <div class="d-flex align-items-center gap-2">
+                <span class="fw-semibold text-dark">{{ last_run_display }}</span>
+                {% if last_execution.status == 'SUCCESS' %}
+                <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-0 rounded-pill" style="font-size: 0.72rem;">SUCCESS</span>
+                {% elif last_execution.status == 'PARTIALLY_FAILED' %}
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-0 rounded-pill" style="font-size: 0.72rem;">PARTIAL</span>
+                {% elif last_execution.status == 'FAILED' %}
+                <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-0 rounded-pill" style="font-size: 0.72rem;">FAILED</span>
+                {% elif last_execution.status == 'RUNNING' %}
+                <span class="badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-0 rounded-pill" style="font-size: 0.72rem;">RUNNING</span>
+                {% endif %}
+                <span class="text-muted small">({{ last_execution.duration_seconds|default:"0.00"|floatformat:2 }}s)</span>
+              </div>
+              {% else %}
+              <span class="text-muted">-- (Never executed)</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endif %}
+          {% if pipeline.description %}
+          <tr>
+            <th class="bg-light ps-4 text-muted text-uppercase small">Description</th>
+            <td class="ps-4 text-secondary small" colspan="3">{{ pipeline.description }}</td>
+          </tr>
+          {% endif %}
         </tbody>
       </table>
     </div>
@@ -251,7 +326,7 @@
           <tr>
             <td colspan="4" class="text-center py-4 text-muted">
               <i class="bi bi-inbox fs-3 d-block text-secondary mb-1"></i>
-              No recent executions found for this pipeline. Click <strong>Run Pipeline</strong> above to start one.
+              No recent executions found for this pipeline.{% if is_operator %} Click <strong>Run Pipeline</strong> above to start one.{% endif %}
             </td>
           </tr>
           {% endfor %}

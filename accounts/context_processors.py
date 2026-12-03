@@ -6,10 +6,10 @@ def user_roles(request):
     is_operator = request.user.groups.filter(name="Operator").exists()
     is_viewer = request.user.groups.filter(name="Viewer").exists()
 
-    role = "Admin" if is_admin else ("Operator" if is_operator else ("Viewer" if is_viewer else "User"))
+    role = "Admin" if is_admin else ("Operator" if is_operator else "Viewer")
     return {
         "is_admin": is_admin,
         "is_operator": is_operator or is_admin,  # Admins have operator privileges
-        "is_viewer": True,
+        "is_viewer": is_viewer or (not is_admin and not is_operator),
         "user_role": role,
     }

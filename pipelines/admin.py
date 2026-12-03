@@ -60,6 +60,11 @@ class PipelineAdmin(admin.ModelAdmin):
             initial["created_by"] = request.user
         return initial
 
+    def save_model(self, request, obj, form, change):
+        if not obj.created_by_id:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)
+
 
 @admin.register(Employee)
 class EmployeeAdmin(admin.ModelAdmin):
@@ -73,8 +78,3 @@ class ProductAdmin(admin.ModelAdmin):
     list_display = ("product_id", "product_name", "category", "price", "stock", "updated_at")
     search_fields = ("product_id", "product_name", "category")
     list_filter = ("category",)
-
-    def save_model(self, request, obj, form, change):
-        if not obj.created_by_id:
-            obj.created_by = request.user
-        super().save_model(request, obj, form, change)

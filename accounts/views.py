@@ -12,6 +12,22 @@ from audit.services import log_action
 
 
 
+VALID_ROLES = ("Admin", "Operator", "Viewer")
+
+
+def _get_user_role(user):
+    group_names = set(user.groups.values_list("name", flat=True))
+    if user.is_superuser or "Admin" in group_names:
+        return "Admin"
+    if "Operator" in group_names:
+        return "Operator"
+    return "Viewer"
+
+
+def _is_admin_user(user):
+    return user.is_superuser or user.groups.filter(name="Admin").exists()
+
+
 # ── REST API Views ──
 
 class UserViewSet(viewsets.ModelViewSet):
@@ -43,6 +59,14 @@ class UserViewSet(viewsets.ModelViewSet):
         new_role = self.request.data.get("role")
         if target_user == self.request.user and new_role and new_role != "Admin":
             raise ValidationError({"role": "Safety Warning: You cannot demote your own Admin account."})
+
+        if (
+            target_user.is_superuser
+            and new_role
+            and new_role != "Admin"
+            and User.objects.filter(is_superuser=True).count() <= 1
+        ):
+            raise ValidationError({"role": "Safety Warning: Cannot demote the only superuser account."})
 
         user = serializer.save()
         log_action(
@@ -147,6 +171,10 @@ def user_management_view(request):
             messages.error(request, "Username and password are required.")
             return redirect("user-management-page")
 
+        if role_name not in VALID_ROLES:
+            messages.error(request, "Invalid role selected.")
+            return redirect("user-management-page")
+
         if User.objects.filter(username=username).exists():
             messages.error(request, f"Username '{username}' already exists. Please pick another.")
             return redirect("user-management-page")
@@ -221,18 +249,20 @@ def user_role_update_view(request, user_id):
             messages.error(request, "Safety Warning: You cannot demote your own Admin account.")
             return redirect("user-management-page")
 
-        if new_role not in ["Admin", "Operator", "Viewer"]:
+        if new_role not in VALID_ROLES:
             messages.error(request, "Invalid role selected.")
             return redirect("user-management-page")
 
+        if (
+            target_user.is_superuser
+            and new_role != "Admin"
+            and User.objects.filter(is_superuser=True).count() <= 1
+        ):
+            messages.error(request, "Safety Warning: Cannot demote the only superuser account.")
+            return redirect("user-management-page")
+
         # Determine current role
-        old_groups = list(target_user.groups.values_list("name", flat=True))
-        if target_user.is_superuser or "Admin" in old_groups:
-            current_role = "Admin"
-        elif "Operator" in old_groups:
-            current_role = "Operator"
-        else:
-            current_role = "Viewer"
+        current_role = _get_user_role(target_user)
 
         # Check if the role actually changed
         if new_role == current_role:
@@ -245,6 +275,8 @@ def user_role_update_view(request, user_id):
         target_user.groups.add(group)
 
         target_user.is_staff = (new_role == "Admin")
+        if new_role != "Admin":
+            target_user.is_superuser = False
         target_user.save()
 
         # Log Audit Action ONLY when the role actually changes
@@ -281,9 +313,7 @@ def user_delete_view(request, user_id):
 
         username = target_user.username
         user_id_val = target_user.id
-        role = "Admin" if target_user.is_staff or target_user.groups.filter(name="Admin").exists() else (
-       "Operator" if target_user.groups.filter(name="Operator").exists() else "Viewer"
-        )
+        role = _get_user_role(target_user)
 
         # Reassign any pipelines created by this user to the requesting Admin
         # so data pipelines are preserved safely

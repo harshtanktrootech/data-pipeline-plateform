@@ -103,11 +103,22 @@ class PipelineViewSet(viewsets.ModelViewSet):
         return Response(result, status=status_code)
 
 
+# ── Role Helpers ──
+
+def _is_admin(user):
+    return user.is_superuser or user.groups.filter(name="Admin").exists()
+
+
+def _is_operator(user):
+    return _is_admin(user) or user.groups.filter(name="Operator").exists()
+
+
 # ── HTML Page Views (Frontend) ──
 
 @login_required(login_url="/login/")
 def pipeline_list_page(request):
     """Lists all pipelines with RBAC actions, last run info, and live schedule status."""
+    is_admin = _is_admin(request.user)
     queryset = Pipeline.objects.select_related("created_by").all().order_by("-created_at")
 
     # 1. Status Filter (active / inactive)
@@ -117,17 +128,19 @@ def pipeline_list_page(request):
     else:
         status_filter = ""
 
-    # 2. User Filter (Created By)
-    user_id = request.GET.get("user", "").strip()
-    if user_id.isdigit():
-        queryset = queryset.filter(created_by_id=int(user_id))
-    else:
-        user_id = ""
+    # 2. Admin-only Filters: Created By & Created Date
+    user_id = ""
+    date_filter = ""
+    if is_admin:
+        user_id = request.GET.get("user", "").strip()
+        if user_id.isdigit():
+            queryset = queryset.filter(created_by_id=int(user_id))
+        else:
+            user_id = ""
 
-    # 3. Date Filter (Specific Created Date)
-    date_filter = request.GET.get("date", "").strip()
-    if date_filter:
-        queryset = queryset.filter(created_at__date=date_filter)
+        date_filter = request.GET.get("date", "").strip()
+        if date_filter:
+            queryset = queryset.filter(created_at__date=date_filter)
 
     pipelines = list(queryset)
     total_pipelines = len(pipelines)
@@ -163,7 +176,7 @@ def pipeline_list_page(request):
         "pipelines/pipeline_list.html",
         {
             "pipelines": pipelines,
-            "users": User.objects.all(),
+            "users": User.objects.all() if is_admin else User.objects.none(),
             "total_pipelines": total_pipelines,
             "filters": {
                 "status": status_filter,
@@ -179,13 +192,15 @@ def pipeline_detail_page(request, pk):
     """Displays pipeline details, dynamic DB table preview, execution history, and cron schedule."""
     pipeline = get_object_or_404(Pipeline.objects.select_related("created_by"), pk=pk)
     
-    # 1. Check if pre-defined destination table exists and count total rows loaded
+    # 1. Check if pre-defined destination table exists and count total rows loaded (Admin only)
+    is_admin = _is_admin(request.user)
     table_exists = False
     total_db_rows = 0
-    target_model = TARGET_MODELS.get(pipeline.table_name)
-    if target_model and target_model._meta.db_table in connection.introspection.table_names():
-        table_exists = True
-        total_db_rows = target_model.objects.count()
+    if is_admin:
+        target_model = TARGET_MODELS.get(pipeline.table_name)
+        if target_model and target_model._meta.db_table in connection.introspection.table_names():
+            table_exists = True
+            total_db_rows = target_model.objects.count()
 
     # 2. Fetch the 10 most recent execution runs for this pipeline
     executions = list(pipeline.executions.select_related("triggered_by").all()[:10])
@@ -220,15 +235,12 @@ def pipeline_detail_page(request, pk):
 def run_pipeline_page_view(request, pk):
     """Executes the pipeline on-demand and records the user who triggered it."""
     pipeline = get_object_or_404(Pipeline, pk=pk)
-    
-    if request.method == "POST":
-        is_admin = request.user.is_superuser or request.user.groups.filter(name="Admin").exists()
-        is_operator = request.user.groups.filter(name="Operator").exists()
 
-        if not (is_admin or is_operator):
-            messages.error(request, "Permission Denied: Viewer role cannot execute pipelines.")
-            return redirect("pipeline-detail-page", pk=pk)
-        
+    if not _is_operator(request.user):
+        messages.error(request, "Permission Denied: Viewer role cannot execute pipelines.")
+        return redirect("pipeline-detail-page", pk=pk)
+
+    if request.method == "POST":
         if pipeline.status != "active":
             messages.error(request, f"Cannot execute pipeline '{pipeline.name}': Pipeline is inactive. Please activate it first.")
             return redirect("pipeline-detail-page", pk=pk)
@@ -243,11 +255,16 @@ def run_pipeline_page_view(request, pk):
                 f"Added: {result['records_added']} | Updated: {result['records_updated']} in {result['duration_seconds']}s."
             )
         elif result["status"] == "PARTIALLY_FAILED":
+            detail_hint = (
+                "View Audit Log for row-level error breakdown."
+                if _is_admin(request.user)
+                else "Check Execution History for error summary."
+            )
             messages.warning(
                 request,
                 f"Pipeline '{pipeline.name}' finished with partial failures! "
                 f"Added: {result['records_added']} | Updated: {result['records_updated']} | "
-                f"Failed: {result['records_failed']} rows. View Audit Log for row-level error breakdown."
+                f"Failed: {result['records_failed']} rows. {detail_hint}"
             )
         else:
             messages.error(request, f"Pipeline execution failed: {result['error']}")
@@ -260,13 +277,11 @@ def schedule_pipeline_view(request, pk):
     """Updates or toggles the cron schedule for a pipeline."""
     pipeline = get_object_or_404(Pipeline, pk=pk)
 
-    if request.method == "POST":
-        is_admin = request.user.is_superuser or request.user.groups.filter(name="Admin").exists()
-        is_operator = request.user.groups.filter(name="Operator").exists()
+    if not _is_operator(request.user):
+        messages.error(request, "Permission Denied: Viewer role cannot configure or modify schedules.")
+        return redirect("pipeline-detail-page", pk=pk)
 
-        if not (is_admin or is_operator):
-            messages.error(request, "Permission Denied: Viewer role cannot configure or modify schedules.")
-            return redirect("pipeline-detail-page", pk=pk)
+    if request.method == "POST":
 
         action = request.POST.get("action")
 
@@ -325,9 +340,7 @@ def schedule_pipeline_view(request, pk):
 @login_required(login_url="/login/")
 def pipeline_create_page(request):
     """Allows Admins to create a new pipeline with predefined source file selection."""
-    is_admin = request.user.is_superuser or request.user.groups.filter(name="Admin").exists()
-    
-    if not is_admin:
+    if not _is_admin(request.user):
         messages.error(request, "Permission Denied: Only Admins can create new pipelines.")
         return redirect("pipeline-list-page")
 
@@ -360,8 +373,7 @@ def pipeline_edit_page(request, pk):
     pipeline = get_object_or_404(Pipeline, pk=pk)
 
     # 1. RBAC Check: Only Admin can edit pipelines
-    is_admin = request.user.is_superuser or request.user.groups.filter(name="Admin").exists()
-    if not is_admin:
+    if not _is_admin(request.user):
         messages.error(request, "Permission Denied: Only Admins can edit pipelines.")
         return redirect("pipeline-detail-page", pk=pk)
 
@@ -419,8 +431,7 @@ def pipeline_delete_page(request, pk):
     pipeline = get_object_or_404(Pipeline, pk=pk)
 
     # 1. RBAC Check: Only Admin can delete pipelines
-    is_admin = request.user.is_superuser or request.user.groups.filter(name="Admin").exists()
-    if not is_admin:
+    if not _is_admin(request.user):
         messages.error(request, "Permission Denied: Only Admins can delete pipelines.")
         return redirect("pipeline-detail-page", pk=pk)
 
@@ -454,8 +465,7 @@ def pipeline_toggle_status_page(request, pk):
     pipeline = get_object_or_404(Pipeline, pk=pk)
 
     # 1. RBAC Check: Only Admin can toggle pipeline status
-    is_admin = request.user.is_superuser or request.user.groups.filter(name="Admin").exists()
-    if not is_admin:
+    if not _is_admin(request.user):
         messages.error(request, "Permission Denied: Only Admins can change pipeline status.")
         return redirect("pipeline-detail-page", pk=pk)
 

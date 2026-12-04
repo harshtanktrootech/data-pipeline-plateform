@@ -1,5 +1,5 @@
 from django import forms
-from pipelines.models import Pipeline, SOURCE_TABLE_MAP, get_available_data_files
+from pipelines.models import Pipeline, get_available_data_files, get_target_table
 
 
 class PipelineCreateForm(forms.ModelForm):
@@ -39,6 +39,6 @@ class PipelineCreateForm(forms.ModelForm):
 
     def clean_source(self):
         source = self.cleaned_data.get("source")
-        if not source or source not in SOURCE_TABLE_MAP:
+        if not source or not get_target_table(source):
             raise forms.ValidationError("Please select a valid dataset file from the dropdown.")
         return source

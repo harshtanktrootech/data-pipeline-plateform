@@ -1,0 +1,5 @@
+emp_id,date,attendance
+EMP001,2026-12-02,true
+EMP002,2026-12-02,true
+EMP007,2026-12-02,false
+EMP008,2026-12-02,false

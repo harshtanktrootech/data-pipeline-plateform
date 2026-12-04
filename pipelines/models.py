@@ -15,7 +15,19 @@ TARGET_TABLE_CHOICES = [
     ("employees", "employees"),
     ("products", "products"),
     ("crm", "crm"),
+    ("employee_daily_attendance", "employee_daily_attendance"),
 ]
+
+
+def get_target_table(file_path: str):
+    """Return the pre-defined target table name for a CSV path, or None."""
+    if not file_path:
+        return None
+    if file_path in SOURCE_TABLE_MAP:
+        return SOURCE_TABLE_MAP[file_path]
+    if file_path.startswith("data/employee_attendance_") and file_path.endswith(".csv"):
+        return "employee_daily_attendance"
+    return None
 
 
 def get_available_data_files():
@@ -26,7 +38,7 @@ def get_available_data_files():
     if os.path.exists(data_dir):
         for file in sorted(os.listdir(data_dir)):
             file_path = f"data/{file}"
-            if file.endswith(".csv") and file_path in SOURCE_TABLE_MAP:
+            if file.endswith(".csv") and get_target_table(file_path):
                 display_name = file.replace(".csv", "").replace("_", " ").title()
                 choices.append((file_path, display_name))
     return choices
@@ -85,8 +97,9 @@ class Pipeline(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     def save(self, *args, **kwargs):
-        if self.source in SOURCE_TABLE_MAP:
-            self.table_name = SOURCE_TABLE_MAP[self.source]
+        target = get_target_table(self.source)
+        if target:
+            self.table_name = target
         elif not self.table_name:
             self.table_name = "employees"
         super().save(*args, **kwargs)
@@ -103,6 +116,7 @@ class Employee(models.Model):
     age = models.PositiveIntegerField()
     department = models.CharField(max_length=50)
     salary = models.DecimalField(max_digits=12, decimal_places=2)
+    is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -120,6 +134,49 @@ class Employee(models.Model):
     def __str__(self):
         return f"{self.emp_id} - {self.name}"
 
+
+class EmployeeDailyAttendance(models.Model):
+    """Daily attendance records linked to Employee (by emp_id) and PipelineExecution."""
+
+    employee = models.ForeignKey(
+        Employee,
+        to_field="emp_id",
+        db_column="emp_id",
+        on_delete=models.PROTECT,
+        related_name="attendance_records",
+    )
+    execution = models.ForeignKey(
+        "executions.PipelineExecution",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="attendance_records",
+    )
+    date = models.DateField()
+    attendance = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "employee_daily_attendance"
+        ordering = ["-date", "employee"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["employee", "date"],
+                name="unique_employee_attendance_per_day",
+            )
+        ]
+
+    def clean(self):
+        if self.employee_id:
+            try:
+                if not self.employee.is_active:
+                    raise ValidationError({"employee": f"Employee '{self.employee_id}' is inactive."})
+            except Employee.DoesNotExist:
+                pass
+
+    def __str__(self):
+        return f"{self.employee_id} - {self.date}"
 
 class Product(models.Model):
     """Pre-defined table for the product sample CSV pipeline."""

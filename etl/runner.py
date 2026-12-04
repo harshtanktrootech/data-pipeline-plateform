@@ -19,8 +19,13 @@ def run_pipeline(pipeline: Pipeline, triggered_by=None, max_retries=3):
     Also records execution history and audit log in the database.
     """
     start_time = time.time()
-    started_at = timezone.now()
     trigger_type = f"Manual ({triggered_by.username})" if triggered_by else "Automated Celery Cron"
+
+    execution = PipelineExecution.objects.create(
+        pipeline=pipeline,
+        status="RUNNING",
+        triggered_by=triggered_by,
+    )
 
     status = "FAILED"
     error_summary = None
@@ -49,7 +54,10 @@ def run_pipeline(pipeline: Pipeline, triggered_by=None, max_retries=3):
             # --------------------------------------------------
             # Step 3: LOAD
             # --------------------------------------------------
-            load_result = load_data(valid_records, table_name=pipeline.table_name)
+            if pipeline.table_name == "employee_daily_attendance":
+                load_result = load_data(valid_records, table_name=pipeline.table_name, execution=execution)
+            else:
+                load_result = load_data(valid_records, table_name=pipeline.table_name)
 
             records_added = load_result["records_added"]
             records_updated = load_result.get("records_updated", 0)
@@ -101,26 +109,22 @@ def run_pipeline(pipeline: Pipeline, triggered_by=None, max_retries=3):
     }
 
     # --------------------------------------------------
-    # Step 4: Record Execution History in Database
+    # Step 4: Update Execution History in Database
     # --------------------------------------------------
     total_loaded = records_added + records_updated
-    execution = PipelineExecution.objects.create(
-        pipeline=pipeline,
-        status=status,
-        triggered_by=triggered_by,
-        records_extracted=total_extracted,
-        records_processed=total_loaded,
-        records_loaded=total_loaded,
-        records_added=records_added,
-        records_updated=records_updated,
-        records_failed=records_failed,
-        duration_seconds=duration,
-        attempts=attempt,
-        error_message=error_summary,
-        error_details=error_details,
-        started_at=started_at,
-        completed_at=completed_at,
-    )
+    execution.status = status
+    execution.records_extracted = total_extracted
+    execution.records_processed = total_loaded
+    execution.records_loaded = total_loaded
+    execution.records_added = records_added
+    execution.records_updated = records_updated
+    execution.records_failed = records_failed
+    execution.duration_seconds = duration
+    execution.attempts = attempt
+    execution.error_message = error_summary
+    execution.error_details = error_details
+    execution.completed_at = completed_at
+    execution.save()
 
     # --------------------------------------------------
     # Step 5: Save Audit Log Entry

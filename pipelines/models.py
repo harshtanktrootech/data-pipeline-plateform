@@ -8,11 +8,13 @@ from django.contrib.auth.models import User
 SOURCE_TABLE_MAP = {
     "data/employees_sample.csv": "employees",
     "data/products_sample.csv": "products",
+    "data/crm.csv": "crm",
 }
 
 TARGET_TABLE_CHOICES = [
     ("employees", "employees"),
     ("products", "products"),
+    ("crm", "crm"),
 ]
 
 
@@ -141,3 +143,38 @@ class Product(models.Model):
 
     def __str__(self):
         return f"{self.product_id} - {self.product_name}"
+
+
+class Crm(models.Model):
+    """Pre-defined table for the CRM CSV pipeline."""
+
+    LEAD_STATUS_CHOICES = [
+        ("New", "New"),
+        ("Contacted", "Contacted"),
+        ("Qualified", "Qualified"),
+        ("Won", "Won"),
+        ("Lost", "Lost"),
+    ]
+
+    customer_id = models.CharField(max_length=10, primary_key=True)
+    customer_name = models.CharField(max_length=100)
+    email = models.EmailField()
+    phone = models.CharField(max_length=15)
+    company = models.CharField(max_length=100)
+    lead_status = models.CharField(max_length=50, choices=LEAD_STATUS_CHOICES)
+    sales_rep = models.CharField(max_length=50)
+    created_date = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "crm"
+        ordering = ["customer_id"]
+        unique_together = ("customer_name", "email", "phone", "company", "lead_status", "sales_rep", "created_date")
+
+    def clean(self):
+        if self.phone and (not self.phone.isdigit() or len(self.phone) != 10):
+            raise ValidationError({"phone": "Phone must be a 10-digit number."})
+
+    def __str__(self):
+        return f"{self.customer_id} - {self.customer_name}"

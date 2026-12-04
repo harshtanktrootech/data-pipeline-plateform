@@ -1,28 +1,32 @@
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from pipelines.models import Employee, Product
+from pipelines.models import Employee, Product, Crm
 
 
 TARGET_MODELS = {
     "employees": Employee,
     "products": Product,
+    "crm":Crm,
 }
 
 # Maps each table to (unique_lookup_field, required_columns)
 TABLE_CONFIG = {
     "employees": ("emp_id", ("emp_id", "name", "age", "department", "salary")),
     "products": ("product_id", ("product_id", "product_name", "category", "price", "stock")),
+    "crm":("customer_id",("customer_id", "customer_name", "email", "phone", "company", "lead_status", "sales_rep", "created_date")),
 }
 
 
 def _get_error_message(err: Exception) -> str:
     """Return a clean single-line error message from ValidationError or Exception."""
-    if isinstance(err, ValidationError) and hasattr(err, "message_dict"):
-        parts = []
-        for field, msgs in err.message_dict.items():
-            text = ", ".join(msgs)
-            parts.append(text if field == "__all__" else f"{field}: {text}")
-        return "; ".join(parts)
+    if isinstance(err, ValidationError):
+        if hasattr(err, "message_dict"):
+            parts = []
+            for field, msgs in err.message_dict.items():
+                text = ", ".join(msgs)
+                parts.append(text if field == "__all__" else f"{field}: {text}")
+            return "; ".join(parts)
+        return "; ".join(err.messages)
     return str(err).split("\n")[0].strip()
 
 
@@ -85,6 +89,23 @@ def load_data(records: list, table_name: str) -> dict:
                     setattr(obj, col, row_data.get(col))
 
                 obj.full_clean()
+
+                # Block case-insensitive duplicates across non-key fields (e.g. 'rahul Shah' == 'Rahul Shah')
+                dup_filters = {}
+                for col in columns:
+                    if col == unique_key:
+                        continue
+                    val = getattr(obj, col)
+                    if isinstance(val, str):
+                        dup_filters[f"{col}__iexact"] = val
+                    else:
+                        dup_filters[col] = val
+
+                dup_qs = model.objects.filter(**dup_filters)
+                if not is_new:
+                    dup_qs = dup_qs.exclude(**{unique_key: key_val})
+                if dup_qs.exists():
+                    raise ValidationError("Duplicate record already exists (case-insensitive match).")
 
                 if is_new:
                     obj.save()

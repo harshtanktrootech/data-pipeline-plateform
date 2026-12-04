@@ -5,31 +5,27 @@ NULL_MARKERS = {"", "nan", "none", "null", "n/a"}
 
 
 def clean_column_name(col_name: str) -> str:
-    """
-    Standardize a CSV header into lowercase snake_case.
-    Example: ' Customer Name # ' -> 'customer_name'
-    """
+    """Convert a CSV header into lowercase snake_case."""
     clean = str(col_name).strip().lower()
     clean = clean.replace(" ", "_").replace("-", "_")
     clean = "".join(c for c in clean if c.isalnum() or c == "_")
     return clean or "column"
 
 
-def _normalize_cell(val):
-    """Strip whitespace and convert empty/null-like strings to None."""
-    if pd.isna(val) or val is None:
+def clean_cell(val):
+    """Strip whitespace and turn empty or null-like text into None."""
+    if pd.isna(val):
         return None
-    str_val = str(val).strip()
-    return None if str_val.lower() in NULL_MARKERS else str_val
+    text = str(val).strip()
+    if text.lower() in NULL_MARKERS:
+        return None
+    return text
 
 
 def transform_data(df: pd.DataFrame):
     """
-    Step 2: TRANSFORM (Model-Independent)
-    1. Standardizes column names to lowercase snake_case.
-    2. Drops completely empty rows.
-    3. Strips whitespace and normalizes null markers to None.
-    Schema and field validation is handled by the target Django model on Load.
+    Step 2: TRANSFORM
+    Standardizes headers, cleans cell text, and drops completely empty rows.
     """
     if df is None:
         raise ValueError("Data Validation Error: Input dataset is None.")
@@ -39,16 +35,16 @@ def transform_data(df: pd.DataFrame):
 
     df = df.copy()
     df.columns = [clean_column_name(col) for col in df.columns]
-    df = df.dropna(how="all")
+    row_offset = 2 if isinstance(df.index, pd.RangeIndex) and df.index.start == 0 else 0
 
     valid_records = []
     for idx, row in df.iterrows():
-        line_num = idx if (isinstance(idx, int) and idx > 0) else (idx + 2 if isinstance(idx, int) else 0)
-        cleaned_row = {col: _normalize_cell(val) for col, val in row.items()}
+        cleaned_row = {col: clean_cell(val) for col, val in row.items()}
 
         if all(val is None for val in cleaned_row.values()):
             continue
 
+        line_num = idx + row_offset if isinstance(idx, int) else 0
         valid_records.append({
             "row_number": line_num,
             "data": cleaned_row,

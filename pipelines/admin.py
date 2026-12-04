@@ -1,6 +1,6 @@
 from django import forms
 from django.contrib import admin
-from pipelines.models import Employee, Pipeline, Product, get_available_data_files
+from pipelines.models import Employee, Pipeline, Product, Crm, get_available_data_files
 
 
 class PipelineAdminForm(forms.ModelForm):
@@ -68,7 +68,7 @@ class PipelineAdmin(admin.ModelAdmin):
 
 @admin.register(Employee)
 class EmployeeAdmin(admin.ModelAdmin):
-    list_display = ("emp_id", "name", "age", "department", "salary", "updated_at")
+    list_display = ("emp_id", "name", "age", "department", "salary", "created_at", "updated_at")
     search_fields = ("emp_id", "name", "department")
     list_filter = ("department",)
 
@@ -78,3 +78,9 @@ class ProductAdmin(admin.ModelAdmin):
     list_display = ("product_id", "product_name", "category", "price", "stock", "updated_at")
     search_fields = ("product_id", "product_name", "category")
     list_filter = ("category",)
+
+@admin.register(Crm)
+class CrmAdmin(admin.ModelAdmin):
+    list_display = ("customer_id", "customer_name", "email", "phone", "company", "lead_status", "sales_rep", "created_date")
+    search_fields = ("customer_id", "customer_name", "email", "phone", "company", "lead_status", "sales_rep")
+    list_filter = ("lead_status",)
